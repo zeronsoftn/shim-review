@@ -68,7 +68,7 @@ ZeroCle is a disk sanitize solution, booting into Linux is required for sanitize
 *******************************************************************************
 - We use alpine, but alpine does not sign the kernel. So we will achieve trusted boot by signing that kernel.
 - We also generate a single executable grub.efi with the grub-mkstandalone tool with built-in grub.cfg.
-- We also use systemd-boot. (requires a small linux run with minimal efi file)
+- We also use systemd-stub. (requires a small linux run with minimal efi file)
 
 *******************************************************************************
 ### Who is the primary contact for security updates, etc.?
@@ -553,8 +553,8 @@ systemd uefi stub:
 ```
 sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md
 systemd-stub,1,The systemd Developers,systemd,255,https://systemd.io/
-systemd-stub.ubuntu,1,Ubuntu,systemd,255.4-1ubuntu8.16,https://bugs.launchpad.net/ubuntu/
-systemd-boot.zeronsoftn,1,ZeronsoftN,systemd,255-0zeron1,https://github.com/zeronsoftn/shim-release
+systemd-stub.ubuntu,1,Ubuntu,systemd,255.4-1ubuntu8.18,https://bugs.launchpad.net/ubuntu/
+uki.zeronsoftn,1,ZeronsoftN,systemd,255-0zeron1,https://github.com/zeronsoftn/shim-release
 ```
 
 *******************************************************************************
