@@ -366,9 +366,9 @@ Hint: upstream kernels should have all these applied, but if you ship your own h
 If you are shipping an older kernel, double-check your sources; maybe you do not have all the patches, but ship a configuration, that does not expose the issue(s).
 *******************************************************************************
 
-Yes. They are all applied from upstream.
+Yes. They are all part of upstream Linux 7.3, which our kernel (linux-lts 7.3.9-r0) is built from.
 
-6.18.42: https://github.com/zeronsoftn/alpine-packages/blob/67485318457a4bce8efca6788476b8df7f74fad4/zeron/linux-lts/APKBUILD
+7.3.9-r0: https://github.com/zeronsoftn/alpine-packages/blob/02186cd742f46aaf78aba7eb94c704ddc4af0b6c/zeron/linux-lts/APKBUILD
 
 *******************************************************************************
 ### How does your signed kernel enforce lockdown when your system runs with Secure Boot enabled?
@@ -376,26 +376,42 @@ Hint: If it does not, we are not likely to sign your shim.
 *******************************************************************************
 
 ```
+CONFIG_SECURITY_LOCKDOWN_LSM=y
+CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
 CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT=y
 ```
 
-https://github.com/zeronsoftn/alpine-packages/blob/67485318457a4bce8efca6788476b8df7f74fad4/zeron/linux-lts/lts.x86_64.config#L3224
+https://github.com/zeronsoftn/alpine-packages/blob/02186cd742f46aaf78aba7eb94c704ddc4af0b6c/zeron/linux-lts/lts.x86_64.config#L3180-L3191
 
 *******************************************************************************
 ### Do you build your signed kernel with additional local patches? What do they do?
 *******************************************************************************
 
-https://github.com/zeronsoftn/alpine-packages/tree/67485318457a4bce8efca6788476b8df7f74fad4/zeron/linux-lts
+https://github.com/zeronsoftn/alpine-packages/tree/02186cd742f46aaf78aba7eb94c704ddc4af0b6c/zeron/linux-lts
 
-Only Alpine's upstream patches have been applied.
+Our package is Alpine's `main/linux-lts` 7.3.9-r0 (aports v3.25.1) plus the lockdown patches and one build fix below.
 
-- 0001-powerpc-boot-wrapper-Add-z-notext-flag-for-ppc64le.patch
-- 0001-x86-CPU-AMD-avoid-printing-reset-reasons-on-Xen-domU.patch
-- 0002-x86-Compress-vmlinux-with-zstd-19-instead-of-22.patch
-- 0003-kexec-add-kexec_load_disabled-boot-option.patch
-- 0004-objtool-respect-AWK-setting.patch
-Kernel 6.12.48 (#1)
-- 0005-powerpc-config-defang-gcc-check-for-stack-protector-.patch
+Patches from Alpine (unchanged):
+
+- 0001-x86-CPU-AMD-avoid-printing-reset-reasons-on-Xen-domU.patch: silence a boot message on Xen guests
+- 0002-x86-Compress-vmlinux-with-zstd-19-instead-of-22.patch: lower zstd level for the x86 kernel image (build only)
+- 0003-kexec-add-kexec_load_disabled-boot-option.patch: boot option to disable `kexec_load`
+- 0004-objtool-respect-AWK-setting.patch: build fix
+- 0005-powerpc-config-defang-gcc-check-for-stack-protector-.patch: powerpc build fix
+- 0006-FROMLIST-x86-tools-Scope-uapi-include-dirs-to-vdso2c.patch: build fix
+- 0007-FROMLIST-resolve_btfids-preserve-tag-and-parameter-n.patch: BTF build fix
+- spacemit-k1-bpi-f3-usb-power.patch: riscv64 board support (not used on x86_64/aarch64)
+
+Build fix added by us (host tool only, does not change the kernel image):
+
+- 0008-objtool-size-the-signal-alternate-stack-from-AT_MINSIGSTKSZ.patch: objtool's alternate signal stack was too small for the kernel on CPUs with a large XSAVE area when built with musl
+
+Patches added by us, taken unmodified from Debian (`debian/7.3/forky`), to enforce lockdown under Secure Boot:
+
+- efi-add-an-efi_secure_boot-flag-to-indicate-secure-b.patch: adds the `EFI_SECURE_BOOT` flag and `efi_set_secure_boot()`
+- efi-lock-down-the-kernel-if-booted-in-secure-boot-mo.patch: adds `CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`, locks the kernel down in integrity mode when Secure Boot is enabled
+- mtd-disable-slram-and-phram-when-locked-down.patch: refuses the phram/slram memory-mapping parameters under lockdown
+- arm64-add-kernel-config-option-to-lock-down-when.patch: passes the Secure Boot state from the EFI stub to the kernel on arm64
 
 *******************************************************************************
 ### Do you use an ephemeral key for signing kernel modules?
@@ -403,7 +419,14 @@ Kernel 6.12.48 (#1)
 *******************************************************************************
 Yes. An ephemeral key is generated at kernel build time and used to sign the modules.
 
-https://github.com/zeronsoftn/alpine-packages/blob/67485318457a4bce8efca6788476b8df7f74fad4/zeron/linux-lts/lts.x86_64.config#L131
+```
+CONFIG_MODULE_SIG=y
+CONFIG_MODULE_SIG_ALL=y
+CONFIG_MODULE_SIG_SHA256=y
+CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"   (default)
+```
+
+https://github.com/zeronsoftn/alpine-packages/blob/02186cd742f46aaf78aba7eb94c704ddc4af0b6c/zeron/linux-lts/lts.x86_64.config#L3187-L3191
 
 *******************************************************************************
 ### If you use vendor_db functionality of providing multiple certificates and/or hashes please briefly describe your certificate setup.
@@ -482,6 +505,7 @@ Skip this, if this is your first application for having shim signed.
 - no changed CA
 - new signing certificate embedded in shim: `CN = ZeronsoftN Secure Boot Signing (2026)` (moved from RSA-2048 to RSA-4096 for a stronger security margin).
 - new kernel
+- UKI SBAT now carries `linux.zeronsoftn.alpine` and `kernel-uki.zeronsoftn` entries
 - new shim
 - new grub
 
@@ -549,12 +573,13 @@ grub.peimage,2,Canonical,grub2,2.12-1ubuntu7.3,https://salsa.debian.org/grub-tea
 grub.zeronsoftn,1,ZeronsoftN,grub2,2.12-1ubuntu7,https://github.com/zeronsoftn/shim-release
 ```
 
-systemd uefi stub:
+UKI (systemd-stub + linux-lts kernel):
 ```
 sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md
 systemd-stub,1,The systemd Developers,systemd,255,https://systemd.io/
 systemd-stub.ubuntu,1,Ubuntu,systemd,255.4-1ubuntu8.18,https://bugs.launchpad.net/ubuntu/
-systemd-stub.zeronsoftn,1,ZeronsoftN,systemd,255-0zeron1,https://github.com/zeronsoftn/shim-release
+linux.zeronsoftn.alpine,1,ZeronsoftN,linux-lts,7.3.9-r0,https://github.com/zeronsoftn/alpine-packages/tree/main/zeron/linux-lts
+kernel-uki.zeronsoftn,1,ZeronsoftN,systemd,7.3.9-r0,https://github.com/zeronsoftn/shim-release
 ```
 
 *******************************************************************************
@@ -580,7 +605,7 @@ boot cat chain cmp_test configfile cpuid echo exfat ext2 f2fs fat file gcry_sha2
 Our GRUB2 and systemd-boot binaries originate from Ubuntu packages.
 
 - grub-efi-amd64-bin 2.12-1ubuntu7.3
-- systemd-boot-efi 255.4-1ubuntu8.16
+- systemd-boot-efi 255.4-1ubuntu8.18
 
 *******************************************************************************
 ### If your shim launches any other components apart from your bootloader, please provide further details on what is launched.
@@ -605,7 +630,8 @@ Use grub-mkstandalone to create an image containing the configuration.
 
 **Kernel**
 
-The kernel implements lockdown, so unauthenticated code cannot be loaded once Secure Boot is on.
+The kernel locks itself down in integrity mode when booted with Secure Boot, so it only loads modules
+signed with its ephemeral build key and refuses other ways to run unauthenticated code in the kernel (see above).
 
 *******************************************************************************
 ### Does your shim load any loaders that support loading unsigned kernels (e.g. certain GRUB2 configurations)?
@@ -616,7 +642,7 @@ No
 ### What kernel are you using? Which patches and configuration does it include to enforce Secure Boot?
 *******************************************************************************
 
-6.18.42: https://github.com/zeronsoftn/alpine-packages/blob/67485318457a4bce8efca6788476b8df7f74fad4/zeron/linux-lts/APKBUILD
+7.3.9-r0: https://github.com/zeronsoftn/alpine-packages/blob/02186cd742f46aaf78aba7eb94c704ddc4af0b6c/zeron/linux-lts/APKBUILD
 
 *******************************************************************************
 ### What contributions have you made to help us review the applications of other applicants?
